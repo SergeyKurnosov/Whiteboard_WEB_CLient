@@ -1,0 +1,10 @@
+
+canvas {
+    border: 2px solid #333;
+    cursor: crosshair;
+    background-color: #fff;
+}
+
+.toolbar {
+    margin-bottom: 10px;
+}
