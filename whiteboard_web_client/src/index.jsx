@@ -2,6 +2,7 @@ import React from "react";
 import { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import * as signalR from "@microsoft/signalr";
+import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 const rootNode = document.getElementById("app"); 
 const root = ReactDOM.createRoot(rootNode);
 const element = React.createElement("h1", null, "Hello METANIT.COM");
@@ -13,7 +14,8 @@ const radioMode = document.getElementById("radio-mode");
 
 
 const connection = new signalR.HubConnectionBuilder()
-    .withUrl("http://192.168.100.106:5260/chat")
+    .withUrl("http://192.168.100.103:5260/chat")
+    .withHubProtocol(new MessagePackHubProtocol())
     .withAutomaticReconnect()
     .configureLogging(signalR.LogLevel.Information)
     .build();
@@ -43,8 +45,18 @@ connection.on("Receive_a_Message_to_Clients", function (username, message) {
 try {
     await connection.start();
     document.getElementById("sendBtn").disabled = false;
+
+    const elem = document.createElement("p");
+    elem.appendChild("Successfully connected");
+    const firstElem = document.getElementById("chatroom").firstChild;
+    document.getElementById("chatroom").insertBefore(elem, firstElem);
+
 } catch (error) {
     console.error("Ошибка подключения SignalR:", error);
+    const elem = document.createElement("p");
+    elem.appendChild(document.createTextNode(error));
+    const firstElem = document.getElementById("chatroom").firstChild;
+    document.getElementById("chatroom").insertBefore(elem, firstElem);
 }
 
 ///////////////////////////////////Canvas/////////////////////////////////////
@@ -83,10 +95,10 @@ let current_Stroke_for_sending = null;
 function getPoint(event) {
     const rect = canvas.getBoundingClientRect();
 
-    return {
-        "x": parseFloat((event.clientX - rect.left) / rect.width),
-        "y": parseFloat((event.clientY - rect.top) / rect.height),
-    };
+    return [
+        parseFloat((event.clientX - rect.left) / rect.width),// x [0]
+        parseFloat((event.clientY - rect.top) / rect.height),// y [1]
+    ];
 }
 
 canvas.addEventListener("pointerdown", (event) => {
@@ -98,27 +110,25 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 
 function getStrokeObject(event) {
-    return {
-        "color": colorPicker.value,
-        "width": parseInt(lineWidth.value, 10),
-        "points": [getPoint(event)],
-    };
+    return [
+        colorPicker.value,
+        parseInt(lineWidth.value, 10),
+        [getPoint(event)],
+    ];
 }
 
 canvas.addEventListener("pointermove", async (event) => {
     if (!current_Stroke_for_internal_drawing) return;
-    current_Stroke_for_internal_drawing["points"].push(getPoint(event));
-    current_Stroke_for_sending["points"].push(getPoint(event));
+    current_Stroke_for_internal_drawing[2].push(getPoint(event));
+    current_Stroke_for_sending[2].push(getPoint(event));
 
 
 
     drawStroke(ctx, canvas, current_Stroke_for_internal_drawing);
     if (ctx.globalCompositeOperation == 'source-over') {
-        await connection.invoke("Sending_a_Stroke_to_Clients", current_Stroke_for_sending);
-        current_Stroke_for_sending["points"] = current_Stroke_for_sending["points"].slice(1);
+          await connection.invoke("Sending_a_Stroke_to_Clients", current_Stroke_for_sending);
+        current_Stroke_for_sending[2] = current_Stroke_for_sending[2].slice(1);
     }
-
-
 });
 
 canvas.addEventListener("pointerup", async () => {
@@ -128,40 +138,41 @@ canvas.addEventListener("pointerup", async () => {
 });
 
 function drawStroke(ctx, canvas, stroke) {
-    if (stroke.points.length === 0) return;
+    if (stroke[2].length === 0) return;
 
 
     ctx.save();
     let c;
-    if (stroke.color.includes("FF")) {
-        c = "#" + stroke.color.slice(3);
+    if (stroke[0].includes("FF")) {
+        c = "#" + stroke[0].slice(3);
     }
     else {
-        c = stroke.color;
+        c = stroke[0];
     }
 
-    ctx.strokeStyle = c
-    ctx.lineWidth = stroke.width;
+    ctx.strokeStyle = c;
+    ctx.lineWidth = stroke[1];
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
     ctx.beginPath();
 
-    let first = stroke.points[0];
+    let first = stroke[2][0];
 
     /////////////////////////////////////
-    if (first.x > 1 && first.y > 1) {
-        first.x = stroke.points[1].x;
-        first.y = stroke.points[1].y;
+    if (first[0] > 1 && first[1] > 1) {
+        first[0] = stroke[2][1][0];
+        first[1] = stroke[2][1][1];
     }
     /////////////////////////////////////
 
 
 
-    ctx.moveTo(first.x * canvas.width, first.y * canvas.height);
 
-    for (const point of stroke.points) {
-        ctx.lineTo(point.x * canvas.width, point.y * canvas.height);
+    ctx.moveTo(first[0] * canvas.width, first[1] * canvas.height);
+
+    for (const point of stroke[2]) {
+        ctx.lineTo(point[0] * canvas.width, point[1] * canvas.height);
     }
 
     ctx.stroke();
