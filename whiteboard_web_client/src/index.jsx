@@ -14,7 +14,7 @@ const radioMode = document.getElementById("radio-mode");
 
 
 const connection = new signalR.HubConnectionBuilder()
-    .withUrl("http://192.168.100.103:5260/chat")
+    .withUrl("http://192.168.100.106:5260/chat")
     .withHubProtocol(new MessagePackHubProtocol())
     .withAutomaticReconnect()
     .configureLogging(signalR.LogLevel.Information)
@@ -42,14 +42,25 @@ connection.on("Receive_a_Message_to_Clients", function (username, message) {
     document.getElementById("chatroom").insertBefore(elem, firstElem);
 });
 
+connection.on("Receive_a_Message_that_a_new_client_has_connected", function (username) {
+
+    const elem = document.createElement("p");
+    elem.appendChild(document.createTextNode(username + " was connected"));
+
+    const firstElem = document.getElementById("chatroom").firstChild;
+    document.getElementById("chatroom").insertBefore(elem, firstElem);
+});
+
 try {
     await connection.start();
     document.getElementById("sendBtn").disabled = false;
 
     const elem = document.createElement("p");
-    elem.appendChild("Successfully connected");
+    elem.appendChild(document.createTextNode("Successfully connected"));
     const firstElem = document.getElementById("chatroom").firstChild;
     document.getElementById("chatroom").insertBefore(elem, firstElem);
+
+    await connection.invoke("A_signal_that_a_new_client_has_connected");
 
 } catch (error) {
     console.error("Ошибка подключения SignalR:", error);
@@ -135,6 +146,7 @@ canvas.addEventListener("pointerup", async () => {
     if (!current_Stroke_for_internal_drawing) return;
     current_Stroke_for_internal_drawing = null;
     current_Stroke_for_sending = null;
+    await connection.invoke("Signal_for_the_Android_client_that_the_line_has_ended");
 });
 
 function drawStroke(ctx, canvas, stroke) {
